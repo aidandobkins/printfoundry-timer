@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '17 9 * * *'
   workflow_dispatch:
+    inputs:
+      ranked_only:
+        description: Run only the ranked catalog check
+        type: boolean
+        default: false
 
 permissions: {}
 concurrency:
@@ -12,9 +17,10 @@ jobs:
   wake:
     if: github.repository == 'aidandobkins/printfoundry-timer' && github.ref == 'refs/heads/main' && github.event.repository.private == false
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 65
     steps:
       - name: Advance the daily job
+        if: ${{ inputs.ranked_only != true }}
         env:
           PF_TOKEN: ${{ secrets.PF_DISCOVERY_TOKEN }}
         shell: bash
@@ -44,7 +50,7 @@ jobs:
           throw Error('Daily request limit reached')
           NODE
       - name: Advance the second daily check
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.ranked_only != true }}
         env:
           PF_TOKEN: ${{ secrets.PF_DISCOVERY_TOKEN }}
         shell: bash
@@ -74,7 +80,7 @@ jobs:
           throw Error('Daily request limit reached')
           NODE
       - name: Advance the daily license check
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.ranked_only != true }}
         env:
           PF_TOKEN: ${{ secrets.PF_DISCOVERY_TOKEN }}
         shell: bash
@@ -100,6 +106,36 @@ jobs:
             if(result?.state==='complete'){console.log('Daily run confirmed.');process.exit(0)}
             if(result?.state!=='more')throw Error('Unexpected service response')
             await pause(3500)
+          }
+          throw Error('Daily request limit reached')
+          NODE
+      - name: Advance the ranked catalog check
+        if: ${{ !cancelled() }}
+        env:
+          PF_TOKEN: ${{ secrets.PF_DISCOVERY_TOKEN }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {setTimeout as pause} from 'node:timers/promises'
+          const end=Date.parse('2027-02-01T00:00:00Z')
+          const day=new Date().toISOString().slice(0,10)
+          const token=process.env.PF_TOKEN
+          if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
+          if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
+          for(let step=0;step<160;step++){
+            if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
+            let response
+            try{
+              response=await fetch('https://printfoundry.beadedcrown2048.chatgpt.site/api/discovery',{
+                method:'POST',redirect:'error',signal:AbortSignal.timeout(55000),
+                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':'ranked'}
+              })
+            }catch{throw Error('Timer could not reach the service')}
+            if(!response.ok)throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
+            const result=await response.json().catch(()=>null)
+            if(result?.state==='complete'){console.log('Catalog delivery finished.');process.exit(0)}
+            if(result?.state!=='more')throw Error('Unexpected service response')
+            await pause(1250)
           }
           throw Error('Daily request limit reached')
           NODE
