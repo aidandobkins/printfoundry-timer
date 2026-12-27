@@ -21,7 +21,7 @@ jobs:
   wake:
     if: github.repository == 'aidandobkins/printfoundry-timer' && github.ref == 'refs/heads/main' && github.event.repository.private == false
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 120
     steps:
       - name: Reserve time for the final check
         shell: bash
@@ -129,7 +129,7 @@ jobs:
           const token=process.env.PF_TOKEN
           if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
           if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
-          const deadline=Number(process.env.PF_START)*1000+57*60000
+          const deadline=Math.min(Number(process.env.PF_START)*1000+112*60000,Date.parse(day+'T00:00:00Z')+86400000-8*60000)
           for(let step=0;step<286;step++){
             if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
             if(!Number.isSafeInteger(deadline)||Date.now()+57000>deadline)throw Error('Reserved time for the final check')
@@ -137,7 +137,7 @@ jobs:
             try{
               response=await fetch('https://printfoundry.beadedcrown2048.chatgpt.site/api/discovery',{
                 method:'POST',redirect:'error',signal:AbortSignal.timeout(55000),
-                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':'inventory'}
+                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':'inventory','X-PrintFoundry-Window':'paced-v2'}
               })
             }catch{throw Error('Timer could not reach the service')}
             if(!response.ok)throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
@@ -162,7 +162,7 @@ jobs:
           const token=process.env.PF_TOKEN
           if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
           if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
-          const deadline=Number(process.env.PF_START)*1000+63*60000
+          const deadline=Math.min(Number(process.env.PF_START)*1000+(process.env.PF_EXTRA==='1'?63:118)*60000,Date.parse(day+'T00:00:00Z')+86400000-60000)
           const mode=process.env.PF_EXTRA==='1'?'market':'daily-market'
           for(let step=0;step<300;step++){
             if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
