@@ -130,7 +130,7 @@ jobs:
           if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
           if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
           const deadline=Number(process.env.PF_START)*1000+57*60000
-          for(let step=0;step<154;step++){
+          for(let step=0;step<286;step++){
             if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
             if(!Number.isSafeInteger(deadline)||Date.now()+57000>deadline)throw Error('Reserved time for the final check')
             let response
