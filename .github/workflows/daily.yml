@@ -1,7 +1,7 @@
 name: PrintFoundry daily timer
 on:
   schedule:
-    - cron: '17 9 * * *'
+    - cron: '17 1,9,17 * * *'
   workflow_dispatch:
     inputs:
       ranked_only:
@@ -36,21 +36,27 @@ jobs:
           import {setTimeout as pause} from 'node:timers/promises'
           const end=Date.parse('2027-02-01T00:00:00Z')
           const day=new Date(Number(process.env.PF_START)*1000).toISOString().slice(0,10)
+          const scheduled=process.env.GITHUB_EVENT_NAME==='schedule'
+          if(!scheduled&&process.env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('Unknown timer event')
+          const period=Math.floor(Number(process.env.PF_START)/28800)
           const token=process.env.PF_TOKEN
           if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
           if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
           for(let step=0;step<21;step++){
+            if(scheduled&&Date.now()+60000>=(period+1)*28800000){console.log('Window closed.');process.exit(0)}
             if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
             if(Date.now()+57000>Date.parse(day+'T00:00:00Z')+86400000-8*60000)throw Error('Reserved time for the final check')
             let response
             try{
               response=await fetch('https://printfoundry.beadedcrown2048.chatgpt.site/api/discovery',{
                 method:'POST',redirect:'error',signal:AbortSignal.timeout(55000),
-                headers:{'X-PrintFoundry-Discovery':token}
+                headers:{'X-PrintFoundry-Discovery':token,
+                  ...(scheduled?{'X-PrintFoundry-Pull':process.env.PF_START,'X-PrintFoundry-Stage':'pull-primary'}:{})}
               })
             }catch{throw Error('Timer could not reach the service')}
             if(!response.ok)throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
             const result=await response.json().catch(()=>null)
+            if(scheduled&&result?.reason==='cooldown')console.log('::warning::A source is paused. Check private import status before retrying.')
             if(result?.state==='complete'){console.log('Daily run confirmed.');process.exit(0)}
             if(result?.state!=='more')throw Error('Unexpected service response')
             await pause(3500)
@@ -67,21 +73,27 @@ jobs:
           import {setTimeout as pause} from 'node:timers/promises'
           const end=Date.parse('2027-02-01T00:00:00Z')
           const day=new Date(Number(process.env.PF_START)*1000).toISOString().slice(0,10)
+          const scheduled=process.env.GITHUB_EVENT_NAME==='schedule'
+          if(!scheduled&&process.env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('Unknown timer event')
+          const period=Math.floor(Number(process.env.PF_START)/28800)
           const token=process.env.PF_TOKEN
           if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
           if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
           for(let step=0;step<6;step++){
+            if(scheduled&&Date.now()+60000>=(period+1)*28800000){console.log('Window closed.');process.exit(0)}
             if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
             if(Date.now()+57000>Date.parse(day+'T00:00:00Z')+86400000-8*60000)throw Error('Reserved time for the final check')
             let response
             try{
               response=await fetch('https://printfoundry.beadedcrown2048.chatgpt.site/api/discovery',{
                 method:'POST',redirect:'error',signal:AbortSignal.timeout(55000),
-                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':'evidence'}
+                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':'evidence',
+                  ...(scheduled?{'X-PrintFoundry-Pull':process.env.PF_START,'X-PrintFoundry-Stage':'pull-evidence'}:{})}
               })
             }catch{throw Error('Timer could not reach the service')}
             if(!response.ok)throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
             const result=await response.json().catch(()=>null)
+            if(scheduled&&result?.reason==='cooldown')console.log('::warning::A source is paused. Check private import status before retrying.')
             if(result?.state==='complete'){console.log('Daily run confirmed.');process.exit(0)}
             if(result?.state!=='more')throw Error('Unexpected service response')
             await pause(3500)
@@ -98,21 +110,28 @@ jobs:
           import {setTimeout as pause} from 'node:timers/promises'
           const end=Date.parse('2027-02-01T00:00:00Z')
           const day=new Date(Number(process.env.PF_START)*1000).toISOString().slice(0,10)
+          const scheduled=process.env.GITHUB_EVENT_NAME==='schedule'
+          if(!scheduled&&process.env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('Unknown timer event')
+          const period=Math.floor(Number(process.env.PF_START)/28800)
+          if(scheduled&&period%3!==1){console.log('Daily stage skipped.');process.exit(0)}
           const token=process.env.PF_TOKEN
           if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
           if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
           for(let step=0;step<8;step++){
+            if(scheduled&&Date.now()+60000>=(period+1)*28800000){console.log('Window closed.');process.exit(0)}
             if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
             if(Date.now()+57000>Date.parse(day+'T00:00:00Z')+86400000-8*60000)throw Error('Reserved time for the final check')
             let response
             try{
               response=await fetch('https://printfoundry.beadedcrown2048.chatgpt.site/api/discovery',{
                 method:'POST',redirect:'error',signal:AbortSignal.timeout(55000),
-                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':'rights'}
+                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':'rights',
+                  ...(scheduled?{'X-PrintFoundry-Pull':process.env.PF_START,'X-PrintFoundry-Stage':'pull-rights'}:{})}
               })
             }catch{throw Error('Timer could not reach the service')}
             if(!response.ok)throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
             const result=await response.json().catch(()=>null)
+            if(scheduled&&result?.reason==='cooldown')console.log('::warning::A source is paused. Check private import status before retrying.')
             if(result?.state==='complete'){console.log('Daily run confirmed.');process.exit(0)}
             if(result?.state!=='more')throw Error('Unexpected service response')
             await pause(3500)
@@ -129,22 +148,28 @@ jobs:
           import {setTimeout as pause} from 'node:timers/promises'
           const end=Date.parse('2027-02-01T00:00:00Z')
           const day=new Date(Number(process.env.PF_START)*1000).toISOString().slice(0,10)
+          const scheduled=process.env.GITHUB_EVENT_NAME==='schedule'
+          if(!scheduled&&process.env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('Unknown timer event')
+          const period=Math.floor(Number(process.env.PF_START)/28800)
           const token=process.env.PF_TOKEN
           if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
           if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
           const deadline=Math.min(Number(process.env.PF_START)*1000+192*60000,Date.parse(day+'T00:00:00Z')+86400000-8*60000)
           for(let step=0;step<468;step++){
+            if(scheduled&&Date.now()+60000>=(period+1)*28800000){console.log('Window closed.');process.exit(0)}
             if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
             if(!Number.isSafeInteger(deadline)||Date.now()+57000>deadline)throw Error('Reserved time for the final check')
             let response
             try{
               response=await fetch('https://printfoundry.beadedcrown2048.chatgpt.site/api/discovery',{
                 method:'POST',redirect:'error',signal:AbortSignal.timeout(55000),
-                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':'inventory','X-PrintFoundry-Window':'paced-v3'}
+                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':'inventory','X-PrintFoundry-Window':'paced-v3',
+                  ...(scheduled?{'X-PrintFoundry-Pull':process.env.PF_START,'X-PrintFoundry-Stage':'pull-inventory'}:{})}
               })
             }catch{throw Error('Timer could not reach the service')}
             if(!response.ok)throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
             const result=await response.json().catch(()=>null)
+            if(scheduled&&result?.reason==='cooldown')console.log('::warning::A source is paused. Check private import status before retrying.')
             if(result?.state==='complete'){console.log('Catalog delivery finished.');process.exit(0)}
             if(result?.state!=='more')throw Error('Unexpected service response')
             await pause(1250)
@@ -162,12 +187,17 @@ jobs:
           import {setTimeout as pause} from 'node:timers/promises'
           const end=Date.parse('2027-02-01T00:00:00Z')
           const day=new Date(Number(process.env.PF_START)*1000).toISOString().slice(0,10)
+          const scheduled=process.env.GITHUB_EVENT_NAME==='schedule'
+          if(!scheduled&&process.env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('Unknown timer event')
+          const period=Math.floor(Number(process.env.PF_START)/28800)
+          if(scheduled&&period%3!==1){console.log('Daily stage skipped.');process.exit(0)}
           const token=process.env.PF_TOKEN
           if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
           if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
           const deadline=Math.min(Number(process.env.PF_START)*1000+(process.env.PF_EXTRA==='1'?63:208)*60000,Date.parse(day+'T00:00:00Z')+86400000-60000)
           const mode=process.env.PF_EXTRA==='1'?'market':'daily-market'
           for(let step=0;step<300;step++){
+            if(scheduled&&Date.now()+60000>=(period+1)*28800000){console.log('Window closed.');process.exit(0)}
             if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
             if(Date.now()+57000>Date.parse(day+'T00:00:00Z')+86400000)throw Error('Outside the delivery window')
             const stage=step===299||!Number.isSafeInteger(deadline)||Date.now()+57000>deadline?'market-summary':mode
@@ -175,11 +205,13 @@ jobs:
             try{
               response=await fetch('https://printfoundry.beadedcrown2048.chatgpt.site/api/discovery',{
                 method:'POST',redirect:'error',signal:AbortSignal.timeout(55000),
-                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':stage}
+                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':stage,
+                  ...(scheduled?{'X-PrintFoundry-Pull':process.env.PF_START,'X-PrintFoundry-Stage':'pull-'+stage}:{})}
               })
             }catch{throw Error('Timer could not reach the service')}
             if(!response.ok)throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
             const result=await response.json().catch(()=>null)
+            if(scheduled&&result?.reason==='cooldown')console.log('::warning::A source is paused. Check private import status before retrying.')
             if(result?.state==='complete'){console.log('Summary delivery finished.');process.exit(0)}
             if(stage==='market-summary'||result?.state!=='more')throw Error('Unexpected service response')
             await pause(1250)
