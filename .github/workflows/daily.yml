@@ -155,6 +155,9 @@ jobs:
           if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
           if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
           const deadline=Math.min(Number(process.env.PF_START)*1000+192*60000,Date.parse(day+'T00:00:00Z')+86400000-8*60000)
+          let mayAdvance=false,recovered=false,nextOnly=false
+          const waitAfterLoss=905000
+          const latest=Math.min(deadline,end,(period+1)*28800000,Number(process.env.PF_START)*1000+180*60000)
           for(let step=0;step<468;step++){
             if(scheduled&&Date.now()+60000>=(period+1)*28800000){console.log('Window closed.');process.exit(0)}
             if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
@@ -164,11 +167,28 @@ jobs:
               response=await fetch('https://printfoundry.beadedcrown2048.chatgpt.site/api/discovery',{
                 method:'POST',redirect:'error',signal:AbortSignal.timeout(55000),
                 headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':'inventory','X-PrintFoundry-Window':'paced-v3',
-                  ...(scheduled?{'X-PrintFoundry-Pull':process.env.PF_START,'X-PrintFoundry-Stage':'pull-inventory'}:{})}
+                  ...(scheduled?{'X-PrintFoundry-Pull':process.env.PF_START,'X-PrintFoundry-Stage':nextOnly?'pull-inventory-next':'pull-inventory'}:{})}
               })
             }catch{throw Error('Timer could not reach the service')}
-            if(!response.ok)throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
+            if(!response.ok){
+              // Only an interrupted scheduled delivery can ask the site to
+              // move forward. No second run, no repeat of the missing slot.
+              if(scheduled&&mayAdvance&&!recovered&&step<467&&[502,503,504].includes(response.status)&&
+                 !response.headers?.has('retry-after')&&Date.now()+waitAfterLoss+360000<latest){
+                const body=await response.json().catch(()=>null)
+                if(!body?.error||body.error==='PrintFoundry is temporarily unavailable. Please try again later.'){
+                  console.log('::warning::Delivery interrupted. Waiting for the site to confirm the next unused batch.')
+                  recovered=true
+                  nextOnly=true
+                  await pause(waitAfterLoss)
+                  continue
+                }
+              }
+              throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
+            }
             const result=await response.json().catch(()=>null)
+            nextOnly=false
+            mayAdvance=result?.nextAfterInterrupt===true
             if(scheduled&&result?.reason==='cooldown')console.log('::warning::A source is paused. Check private import status before retrying.')
             if(result?.state==='complete'){console.log('Catalog delivery finished.');process.exit(0)}
             if(result?.state!=='more')throw Error('Unexpected service response')
