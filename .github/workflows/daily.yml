@@ -184,6 +184,11 @@ jobs:
                   continue
                 }
               }
+              // A second interruption ends this stage. Leave storage time
+              // to recover before handing off. Never replay the request.
+              const handoff=Math.min((period+1)*28800000,end,Number(process.env.PF_START)*1000+209*60000)
+              if(scheduled&&[502,503,504].includes(response.status)&&!response.headers?.has('retry-after')&&
+                 Date.now()+180000<handoff)await pause(60000)
               throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
             }
             const result=await response.json().catch(()=>null)
@@ -215,12 +220,16 @@ jobs:
           if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
           if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
           const deadline=Math.min(Number(process.env.PF_START)*1000+(process.env.PF_EXTRA==='1'?63:208)*60000,Date.parse(day+'T00:00:00Z')+86400000-60000)
+          // Give the final local checks time even on a slow day. The
+          // earlier economic and provider limits continue to apply.
+          const handoff=Math.min((period+1)*28800000,end,Number(process.env.PF_START)*1000+209*60000)
+          const finish=scheduled?Math.min(deadline,handoff-5*60000):deadline
           const mode=process.env.PF_EXTRA==='1'?'market':'daily-market'
           for(let step=0;step<300;step++){
             if(scheduled&&Date.now()+60000>=(period+1)*28800000){console.log('Window closed.');process.exit(0)}
             if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
             if(Date.now()+57000>Date.parse(day+'T00:00:00Z')+86400000)throw Error('Outside the delivery window')
-            const stage=step===299||!Number.isSafeInteger(deadline)||Date.now()+57000>deadline?'market-summary':mode
+            const stage=step===299||!Number.isSafeInteger(finish)||Date.now()+57000>finish?'market-summary':mode
             let response
             try{
               response=await fetch('https://printfoundry.beadedcrown2048.chatgpt.site/api/discovery',{
@@ -229,7 +238,13 @@ jobs:
                   ...(scheduled?{'X-PrintFoundry-Pull':process.env.PF_START,'X-PrintFoundry-Stage':'pull-'+stage}:{})}
               })
             }catch{throw Error('Timer could not reach the service')}
-            if(!response.ok)throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
+            if(!response.ok){
+              // Report the failure even if the next independent check
+              // succeeds. Do not repeat an uncertain comparison.
+              if(scheduled&&[502,503,504].includes(response.status)&&!response.headers?.has('retry-after')&&
+                 Date.now()+120000<handoff)await pause(60000)
+              throw Error('Timer stopped at HTTP '+response.status+'. Check the owner workspace.')
+            }
             const result=await response.json().catch(()=>null)
             if(scheduled&&result?.reason==='cooldown')console.log('::warning::A source is paused. Check private import status before retrying.')
             if(result?.state==='complete'){console.log('Summary delivery finished.');process.exit(0)}
