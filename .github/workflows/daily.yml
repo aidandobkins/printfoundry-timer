@@ -194,10 +194,15 @@ jobs:
             const result=await response.json().catch(()=>null)
             nextOnly=false
             mayAdvance=result?.nextAfterInterrupt===true
+            // Give the completed inventory check room before the local
+            // summary. Keep this run's deadline and independent daily stage.
+            const reporting=scheduled&&result?.summaryNext===true&&!mayAdvance&&
+              Date.now()+75000<Math.min(deadline,end,(period+1)*28800000)
+            if(reporting)await pause(15000)
             if(scheduled&&result?.reason==='cooldown')console.log('::warning::A source is paused. Check private import status before retrying.')
             if(result?.state==='complete'){console.log('Catalog delivery finished.');process.exit(0)}
             if(result?.state!=='more')throw Error('Unexpected service response')
-            await pause(1250)
+            if(!reporting)await pause(1250)
           }
           throw Error('Daily request limit reached')
           NODE
