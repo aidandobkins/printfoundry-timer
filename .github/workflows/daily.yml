@@ -238,3 +238,46 @@ jobs:
           }
           throw Error('Daily request limit reached')
           NODE
+      - name: Check the saved catalog
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        env:
+          PF_TOKEN: ${{ secrets.PF_DISCOVERY_TOKEN }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {setTimeout as pause} from 'node:timers/promises'
+          if(process.env.GITHUB_EVENT_NAME!=='schedule')process.exit(0)
+          const end=Date.parse('2027-02-01T00:00:00Z')
+          const start=Number(process.env.PF_START)
+          const period=Math.floor(start/28800)
+          const deadline=Math.min((period+1)*28800000,start*1000+209*60000,end)
+          if(!Number.isSafeInteger(deadline)||Date.now()>=end)process.exit(0)
+          const token=process.env.PF_TOKEN
+          if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
+          for(let step=0;step<32;step++){
+            if(Date.now()+60000>=deadline){
+              console.log('::warning::No time left for catalog checks in this window.')
+              process.exit(0)
+            }
+            let response
+            try{
+              response=await fetch('https://printfoundry.beadedcrown2048.chatgpt.site/api/discovery',{
+                method:'POST',redirect:'error',signal:AbortSignal.timeout(55000),
+                headers:{'X-PrintFoundry-Discovery':token,'X-PrintFoundry-Stage':'pull-care',
+                  'X-PrintFoundry-Pull':process.env.PF_START,'X-PrintFoundry-Check':String(step)}
+              })
+            }catch{throw Error('Timer could not reach the service')}
+            if(!response.ok)throw Error('Catalog check stopped at HTTP '+response.status+'. Check the owner workspace.')
+            const result=await response.json().catch(()=>null)
+            if(result?.state==='complete'){
+              if(result.reason==='unfinished')console.log('::warning::Catalog check unfinished. The next scheduled window can catch up.')
+              else if(result.reason==='links-pending')console.log('::warning::One internal check needs another window.')
+              else if(result.reason==='no-inventory')console.log('No eligible inventory window.')
+              else console.log('Catalog check finished.')
+              process.exit(0)
+            }
+            if(result?.state!=='more')throw Error('Unexpected service response')
+            await pause(1250)
+          }
+          throw Error('Catalog check limit reached')
+          NODE
