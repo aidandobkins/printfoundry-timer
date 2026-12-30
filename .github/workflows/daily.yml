@@ -220,7 +220,8 @@ jobs:
           const scheduled=process.env.GITHUB_EVENT_NAME==='schedule'
           if(!scheduled&&process.env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('Unknown timer event')
           const period=Math.floor(Number(process.env.PF_START)/28800)
-          if(scheduled&&period%3!==1){console.log('Daily stage skipped.');process.exit(0)}
+          const recovery=scheduled&&period%3===2
+          if(scheduled&&!recovery&&period%3!==1){console.log('Daily stage skipped.');process.exit(0)}
           const token=process.env.PF_TOKEN
           if(Date.now()>=end){console.log('Timer paused at the end of the free hosting window.');process.exit(0)}
           if(!/^[a-zA-Z0-9_-]{43}$/.test(token||''))throw Error('Missing timer configuration')
@@ -231,10 +232,15 @@ jobs:
           const finish=scheduled?Math.min(deadline,handoff-5*60000):deadline
           const mode=process.env.PF_EXTRA==='1'?'market':'daily-market'
           for(let step=0;step<300;step++){
+            // Only a signed evening delivery can report a missing daily check.
+            // Existing clock, existing summary and no retries on an unclear result.
+            if(recovery&&(step>=50||!Number.isSafeInteger(finish)||Date.now()+140000>=Math.min(finish,Date.parse(day+'T23:52:00Z')))){
+              console.log('Daily review window closed.');process.exit(0)
+            }
             if(scheduled&&Date.now()+60000>=(period+1)*28800000){console.log('Window closed.');process.exit(0)}
             if(Date.now()>=end||day!==new Date().toISOString().slice(0,10))throw Error('Outside the delivery window')
             if(Date.now()+57000>Date.parse(day+'T00:00:00Z')+86400000)throw Error('Outside the delivery window')
-            const stage=step===299||!Number.isSafeInteger(finish)||Date.now()+57000>finish?'market-summary':mode
+            const stage=recovery?'price-check':step===299||!Number.isSafeInteger(finish)||Date.now()+57000>finish?'market-summary':mode
             let response
             try{
               response=await fetch('https://printfoundry.beadedcrown2048.chatgpt.site/api/discovery',{
